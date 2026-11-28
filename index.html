@@ -195,7 +195,7 @@ function pct(t){ const st=S.stats[t]||{v:0,e:0}; return st.v? Math.round(100*(st
 
 
 function introScreen(){
- view='intro'; head(); app.className='view';
+ view='intro'; head(); if(back) back.style.visibility='hidden'; app.className='view';
  app.innerHTML=`<div class="splash" id="splash">
    <div class="flame">🔥</div>
    <h1 class="splash-h">Bentornata Laura</h1>
