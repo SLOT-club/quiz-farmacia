@@ -194,7 +194,7 @@ function pct(t){ const st=S.stats[t]||{v:0,e:0}; return st.v? Math.round(100*(st
 
 
 function introScreen(){
- head(); app.className='view';
+ view='intro'; head(); app.className='view';
  app.innerHTML=`<div class="splash" id="splash">
    <div class="flame">🔥</div>
    <h1 class="splash-h">Bentornata Laura</h1>
@@ -450,7 +450,7 @@ document.addEventListener('keydown',e=>{
 });
 try{
  introScreen();  // sempre all'apertura
- if(!Object.keys(S.stats).length && !Object.keys(S.box).length) pull().then(ok=>{ if(ok){ save(); home() } });
+ if(!Object.keys(S.stats).length && !Object.keys(S.box).length) pull().then(ok=>{ if(ok){ save(); if(view!=='intro') home() } });
  document.addEventListener('visibilitychange',()=>{ if(document.hidden) push() });
  setTimeout(()=>pull().then(ok=>{ if(ok&&view==='home') home() }),600);
 }catch(e){ app.innerHTML='<div class="qbox">Problema all\'avvio su questo browser: '+esc(e.message||'')+'</div>' }
