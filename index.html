@@ -449,7 +449,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='ArrowRight'&&document.getElementById('next')) document.getElementById('next').click();
 });
 try{
- if(S.intro!==today()) introScreen(); else go('home');
+ introScreen();  // sempre all'apertura
  if(!Object.keys(S.stats).length && !Object.keys(S.box).length) pull().then(ok=>{ if(ok){ save(); home() } });
  document.addEventListener('visibilitychange',()=>{ if(document.hidden) push() });
  setTimeout(()=>pull().then(ok=>{ if(ok&&view==='home') home() }),600);
