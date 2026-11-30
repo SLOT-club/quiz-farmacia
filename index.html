@@ -118,6 +118,25 @@ tr:nth-child(even) td{background:#151514}
 .ring-f{stroke:var(--sand8);transition:stroke-dasharray .3s var(--ease)}
 .ring-f.ok{stroke:var(--ok)}
 .ring span{position:absolute;inset:0;display:grid;place-items:center;font-size:8.5px;color:var(--mut);font-variant-numeric:tabular-nums}
+.meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lv{font-size:10.5px;padding:2px 8px;border-radius:99px;background:var(--card2);color:var(--mut)}
+.lv1{background:#3b1219;color:#ff9592}.lv2{background:#3f2700;color:#ffca16}.lv3{background:#132d21;color:#71d083}.lv4{background:#0f2e22;color:#3dd68c}
+.prog{height:3px;border-radius:3px;background:var(--card2);margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;background:var(--amber9);transition:width .3s}
+.qt{font-size:17px;line-height:1.5;margin-bottom:6px}
+.opt.dim{opacity:.45}.fcopts .opt{cursor:default}
+.voti{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:6px}
+.voto{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:12px;border:1px solid var(--bd);background:var(--card2);color:var(--fg);font-family:inherit;font-size:12.5px;font-weight:600;line-height:1.2;cursor:pointer;transition:transform .08s,border-color .15s}
+.voto span{font-size:20px}.voto small{font-weight:400;color:var(--mut);font-size:11px}
+.voto:hover{border-color:var(--sand8)}.voto:active{transform:scale(.97)}
+.v-no,.v-caso{border-color:#5c2128}.v-svista,.v-dubbio{border-color:#5a4210}.v-sapevo{border-color:#1f5a3a}.v-facile{border-color:#1d6b4d;background:#10251b}
+.lvbox{margin-top:16px;padding:14px;border:1px solid var(--hair);border-radius:var(--r3);background:var(--card)}
+.lvbar{display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--card2)}.lvbar i{display:block}
+.lvleg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:12px;color:var(--mut)}
+.lvleg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}.lvleg b{color:var(--fg);font-weight:600}
+.seg{display:flex;align-items:center;gap:6px;margin-top:12px}.seg .small{flex:1}
+.seg button{padding:6px 14px;border-radius:99px;border:1px solid var(--bd);background:transparent;color:var(--mut);font:inherit;font-size:13px;cursor:pointer}
+.seg button.on{background:var(--amber9);border-color:var(--amber9);color:#1a1405;font-weight:600}
+.mono{font-size:15px}
 </style></head><body>
 <header><button class="btn g" id="back" style="display:none;padding:6px 10px">←</button><h1 id="title">Quiz Farmacia</h1><span class="pill" id="streak">0 🔥</span></header>
 <noscript><p style="padding:14px">Serve JavaScript attivo per usare i quiz.</p></noscript>
@@ -130,7 +149,7 @@ const K='fp:v1';
 // ponytail: su WebView/file:// localStorage a volte lancia SecurityError -> accesso protetto
 const LS={get(){try{return localStorage.getItem(K)}catch(e){return null}},set(v){try{localStorage.setItem(K,v)}catch(e){}}};
 function leggi(){ try{ return JSON.parse(LS.get()||'null') }catch(e){ return null } }
-const DAY=86400000, IV=[0,1,2,5,10,21,45];   // giorni per casella 0..6: sbagliata=0 (oggi), poi 1,2,5,10,21,45
+const DAY=86400000, IV=[0,1,2,5,10,21,45,90];   // giorni per casella 0..6: sbagliata=0 (oggi), poi 1,2,5,10,21,45
 const vuoto=()=>({box:{},due:{},seen:{},wrong:{},stats:{},odev:{},streak:0,last:''});
 let S = leggi() || Object.assign(vuoto(),{who:'Laura Russo',code:'ex:addeaae'});
 if(S.code && !S.code.includes(':')) S.code='';
@@ -182,7 +201,7 @@ function mergeState(d){
  if(!d) return; const F=leggiFonte(d);
  if(F.gen<S.gen) return;                                   // dati di prima di un "Azzera tutto": ignorati
  if(F.gen>S.gen){ Object.assign(S,vuoto(),{gen:F.gen}) }    // l'altro dispositivo ha azzerato: si riparte da lì
- for(const i in F.Q){ const f=F.Q[i]; if(!DB.q[i]||!(f.b>=0&&f.b<=6)||isNaN(f.t)) continue;
+ for(const i in F.Q){ const f=F.Q[i]; if(!DB.q[i]||!(f.b>=0&&f.b<=7)||isNaN(f.t)) continue;
    if(S.box[i]===undefined || f.t>quando(i)){ S.box[i]=f.b; S.due[i]=f.t+IV[f.b]*DAY }
    S.seen[i]=1; if((f.w||0)>(S.wrong[i]||0)) S.wrong[i]=f.w }
  for(const id in F.dev){ if(!F.dev[id]||!Object.keys(F.dev[id]).length) continue; if(id===S.id) maxSt(S.stats,F.dev[id]); else { S.odev[id]=S.odev[id]||{}; maxSt(S.odev[id],F.dev[id]) } }
@@ -278,32 +297,46 @@ function home(){
    <div class="hero-n">${d||'—'}</div>
    <div class="hero-l">${d? (d===1? 'domanda da ripassare oggi':'domande da ripassare oggi') : 'niente in ripasso oggi'}</div>
    <button class="btn p wide" id="goRev">${d? 'Inizia il ripasso':'Allenati 25 a caso'}</button>
+   <button class="btn g wide" id="goNew" style="margin-top:8px">✨ Impara 15 domande nuove</button>
    <button class="btn ghost" id="goExam">Simulazione d'esame · 70 domande · 60 min</button>
  </div>
+ ${livelliHtml()}
+ ${modoHtml()}
  <p class="small mut" id="syncinfo" style="margin:12px 0 0">${testoSync()}</p>
- <p class="small mut" style="margin:14px 0 0;opacity:.85">Sbagliata: torna subito. Giusta: dimmi se la sapevi e la riprogrammo.</p>
+ <p class="small mut" style="margin:14px 0 0;opacity:.85">Dopo ogni domanda dici com'è andata (a caso, con dubbio, la sapevo, facilissima): più la sai, più in là torna — da domani fino a 3 mesi. Le sbagliate tornano a fine sessione e oggi nel ripasso.</p>
  <div class="sep"></div>
  <h2>Argomenti</h2>
  <div class="grid">${DB.topics.map(t=>{
    const n=BY[t.id].length, p=pct(t.id), dd=BY[t.id].filter(i=>dueSet.has(i)).length;
-   return `<div class="t" data-t="${t.id}"><span class="mono ${col(t.id)}">${sigla(t.n)}</span><b>${esc(t.n)}</b><small>${n} domande${dd? ' · <span style="color:var(--acc)">'+dd+' da ripassare</span>':''}${p ? ' · '+p+'%' : ''}</small>
+   return `<div class="t" data-t="${t.id}"><span class="mono ${col(t.id)}">${t.ic}</span><b>${esc(t.n)}</b><small>${n} domande${dd? ' · <span style="color:var(--acc)">'+dd+' da ripassare</span>':''}${p ? ' · '+p+'%' : ''}</small>
    <div class="ring"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" class="ring-b"/><circle cx="18" cy="18" r="15" class="ring-f ${p&&p>=70?'ok':''}" stroke-dasharray="${(p||0)*0.942} 100"/></svg><span>${p?p+'%':'–'}</span></div></div>`}).join('')}</div>
  <div class="row"><button class="btn g" id="goStats">Statistiche e backup</button></div>
  <p class="small mut" style="margin-top:16px">${DB.q.length} domande da: banca ministeriale 3000 (DM 11/08/2025) e sua edizione 2011, banca dati ufficiale AIFA, test di ammissione alla scuola di specializzazione (SSFO, UniBA), una prova reale di Farmacia Ospedaliera del 06/07/2021 e domande dal manuale Katzung.<br>Le risposte delle domande AIFA e del Katzung sono indicate automaticamente e possono contenere qualche imprecisione.</p>`;
  app.querySelectorAll('.t').forEach(e=>e.onclick=()=>go('chapters',{t:e.dataset.t}));
  document.getElementById('goRev').onclick=()=>d? go('review') : go('study',{t:null,random:true});
  document.getElementById('goExam').onclick=()=>go('exam');
+ document.getElementById('goNew').onclick=()=>go('study',{t:null,nuove:true});
+ legaModo();
  document.getElementById('goStats').onclick=()=>go('stats');
 }
 
+function livelliHtml(){
+ const c=[0,0,0,0,0]; for(let i=0;i<DB.q.length;i++) c[livello(i).k]++;
+ const N=DB.q.length, col=['var(--sand6)','#e5484d','#ffc53d','#3e9b4f','#30a46c'];
+ return `<div class="lvbox"><div class="lvbar">${c.map((n,k)=>k?`<i style="width:${100*n/N}%;background:${col[k]}"></i>`:'').join('')}</div>
+  <div class="lvleg">${LIV.map((l,k)=>`<span><i style="background:${col[k]}"></i>${l.n} <b>${c[k]}</b></span>`).join('')}</div></div>`;
+}
+function modoHtml(){ return `<div class="seg"><span class="small mut">Modalità</span><button data-m="quiz" class="${S.mode!=='fc'?'on':''}">Quiz</button><button data-m="fc" class="${S.mode==='fc'?'on':''}">Flashcard</button></div>` }
+function legaModo(){ app.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{ S.mode=b.dataset.m; save(); app.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b)) }) }
 function chapters(){
  const t=cur.t, T2=T[t];
  title.textContent=T2.ic+' '+T2.n;
- app.innerHTML=`<p class="small mut">Scegli un capitolo.</p>
+ app.innerHTML=`${modoHtml()}<p class="small mut">Scegli un capitolo.</p>
  <div class="row"><button class="btn p" id="all">▶ Tutto l'argomento (${BY[t].length})</button></div>
  ${T2.ch.map(c=>{ const fatti=BY[t].filter(i=>DB.q[i][5]===c.id&&S.seen[i]).length; const pc=Math.round(100*fatti/c.n);
    return `<button class="btn ch" data-c="${c.id}"><span>${esc(c.l)}<span class="bar" style="margin-top:6px"><i style="width:${pc}%"></i></span></span><span class="mut small">${c.n} ›</span></button>`}).join('')}
  <p class="small mut" style="margin-top:12px">Da leggere: ${esc(T2.k)}</p>`;
+ legaModo();
  document.getElementById('all').onclick=()=>go('study',{t});
  app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>go('study',{t,c:b.dataset.c}));
 }
@@ -319,9 +352,9 @@ function pick(t,random,c){
 }
 
 function study(){
- const t=cur.t, c=cur.c; const list=pick(t,cur.random,c);
+ const t=cur.t, c=cur.c; const list= cur.nuove? DB.q.map((_,i)=>i).filter(i=>!S.seen[i]).sort(()=>Math.random()-.5).slice(0,15) : pick(t,cur.random,c);
  const lbl = c ? (T[t].ch.find(x=>x.id===c)||{}).l : null;
- title.textContent = t? T[t].ic+' '+(lbl||T[t].n) : '🎲 Misto';
+ title.textContent = t? T[t].ic+' '+(lbl||T[t].n) : cur.nuove? '✨ Nuove domande' : '🎲 Misto';
  cur.list=list; cur.i=0; cur.ok=0; cur.ko=0; cur.live=true;
  if(!list.length){ app.innerHTML='<p>Nessuna domanda.</p>'; return }
  window.scrollTo(0,0);
@@ -329,61 +362,78 @@ function study(){
 }
 
 function card(){
- const i=cur.list[cur.i], q=DB.q[i], t=q[3];
- if(!cur.live){ /* rivedi */ }
+ const i=cur.list[cur.i], q=DB.q[i];
  cur.answered=false; cur.graded=false;
+ const fc=S.mode==='fc', lv=livello(i);
  app.innerHTML=`<div class="meta">
    <span class="chip">${cur.i+1}/${cur.list.length}</span>
+   <span class="lv lv${lv.k}">${lv.n}</span>
    <span class="tag">${esc(DB.src[q[4]]||'')}</span></div>
-   <div class="qbox"><div>${esc(q[0])}</div>
-   ${q[1].map((o,j)=>`<button class="opt" data-j="${j}"><b>${'ABCDE'[j]}</b>${esc(o)}</button>`).join('')}
+   <div class="prog"><i style="width:${Math.round(100*cur.i/cur.list.length)}%"></i></div>
+   <div class="qbox"><div class="qt">${esc(q[0])}</div>
+   ${fc? `<div id="opts" class="fcopts">${q[1].map((o,j)=>`<div class="opt" data-j="${j}"><b>${'ABCDE'[j]}</b>${esc(o)}</div>`).join('')}</div>
+          <button class="btn p wide" id="reveal" style="margin-top:12px">Mostra la risposta</button>`
+       : q[1].map((o,j)=>`<button class="opt" data-j="${j}"><b>${'ABCDE'[j]}</b>${esc(o)}</button>`).join('')}
    <div id="fb"></div></div>
    <div class="row"><button class="btn g" id="skip">Salta</button><button class="btn" id="stop">Termina sessione</button></div>`;
- app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(Number(b.dataset.j)));
- document.getElementById('skip').onclick=()=>next();
- document.getElementById('stop').onclick=()=>{ cur.live=false; summary() };
+ if(fc) document.getElementById('reveal').onclick=()=>svela();
+ else app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(Number(b.dataset.j)));
+ document.getElementById('skip').onclick=()=>{ if(cur.answered&&!cur.graded) chiudiVoto(); else next() };
+ document.getElementById('stop').onclick=()=>{ chiudiVoto(); cur.live=false; summary() };
 }
 
-const GIORNI=(ms)=>{ const d=Math.round(ms/86400000); return d<=0?'oggi':d===1?'domani':'fra '+d+' giorni' };
-function plan(i,esito){          // esito: 'no' | 'sparata' | 'sapevo'
- const b=S.box[i]||0;
- if(esito==='no'){ S.box[i]=0; S.due[i]=Date.now(); S.wrong[i]=(S.wrong[i]||0)+1 }
- else if(esito==='sparata'){ S.box[i]=Math.min(b+1,2); S.due[i]=Date.now()+IV[S.box[i]]*86400000 }
- else { S.box[i]=Math.min(b+1,6); S.due[i]=Date.now()+IV[S.box[i]]*86400000 }
+// --- ripetizione dilazionata (stile MosaLingua): 8 livelli, intervalli in giorni ---
+const GIORNI=(ms)=>{ const d=Math.round(ms/DAY); return d<=0?'oggi':d===1?'domani':d<60?d+' gg':Math.round(d/30)+' mesi' };
+const LIV=[{k:0,n:'Nuova'},{k:1,n:'Da imparare'},{k:2,n:'In apprendimento'},{k:3,n:'Consolidata'},{k:4,n:'Memorizzata'}];
+function livello(i){ const b=S.box[i]; return b===undefined?LIV[0]: b<=1?LIV[1]: b<=3?LIV[2]: b<=5?LIV[3]: LIV[4] }
+// esiti: no = non la sapevo · svista = la sapevo ma ho cliccato male · caso = azzeccata a caso
+//        dubbio = giusta ma incerta · sapevo = la sapevo · facile = facilissima
+function nuovoBox(b,esito){ return {no:0,caso:0,svista:Math.max(1,b-1),dubbio:Math.min(b+1,3),sapevo:b+1,facile:b+2}[esito] }
+function plan(i,esito){
+ const b=S.box[i]||0, nb=Math.min(7,nuovoBox(b,esito));
+ S.box[i]=nb; S.due[i]=Date.now()+IV[nb]*DAY;
+ if(esito==='no'||esito==='svista') S.wrong[i]=(S.wrong[i]||0)+1;
  S.seen[i]=1; save(); pushSoon(); return S.due[i];
 }
-
+const VOTI_OK=[['caso','🎲','A caso'],['dubbio','🤔','Con dubbio'],['sapevo','✅','La sapevo'],['facile','⚡','Facilissima']];
+const VOTI_KO=[['no','❌','Non la sapevo'],['svista','😅','La sapevo, svista']];
+function bottoniVoto(i,voti){
+ const b=S.box[i]||0;
+ return `<div class="small" style="margin:10px 0 6px">Com'è andata? Decide quando la rivedi.</div>
+  <div class="voti">${voti.map(([e,ic,l],k)=>{ const nb=Math.min(7,nuovoBox(b,e));
+    return `<button class="voto v-${e}" data-e="${e}" data-k="${k+1}"><span>${ic}</span>${l}<small>${GIORNI(IV[nb]*DAY)}</small></button>` }).join('')}</div>`;
+}
+function vota(i,esito){
+ if(cur.graded) return; cur.graded=true;
+ const ok=!(esito==='no'||esito==='svista');
+ const st=S.stats[DB.q[i][3]]=S.stats[DB.q[i][3]]||{v:0,e:0}; st.v++; if(!ok) st.e++;
+ if(ok){ cur.ok++; const g=today(); if(S.last!==g){ const ieri=new Date(Date.now()-DAY).toISOString().slice(0,10); S.streak=(S.last===ieri?(S.streak||0)+1:1); S.last=g } } else cur.ko++;
+ if(esito==='no'||esito==='caso') (cur.retry=cur.retry||[]).push(i);   // torna alla fine della sessione
+ plan(i,esito); head(); next();
+}
+function chiudiVoto(){ if(cur&&cur.answered&&!cur.graded) vota(cur.list[cur.i],cur.def) }  // se salta senza votare
+function mostraVoti(i,ok){
+ const fb=document.getElementById('fb'), q=DB.q[i];
+ cur.def= ok?'dubbio':'no';
+ fb.innerHTML=`<div class="fb ${ok?'ok':'ko'}"><b>${ok?'Giusta':'Sbagliata'}</b> — ${ok?'':'corretta: '}<b>${'ABCDE'[q[2]]})</b> ${esc(q[1][q[2]])}
+   ${ok?'':`<div class="small" style="margin-top:6px">Ripassa: ${esc(T[q[3]].k)}</div>`}</div>${bottoniVoto(i,ok?VOTI_OK:VOTI_KO)}`;
+ fb.querySelectorAll('.voto').forEach(b=>b.onclick=()=>vota(i,b.dataset.e));
+}
 function answer(j){
  if(cur.answered) return; cur.answered=true;
  const i=cur.list[cur.i], q=DB.q[i], ok=j===q[2];
- const st=S.stats[q[3]]=S.stats[q[3]]||{v:0,e:0}; st.v++; if(!ok) st.e++;
- if(ok){ cur.ok++; const g=today(); if(S.last!==g){ const ieri=new Date(Date.now()-86400000).toISOString().slice(0,10); S.streak=(S.last===ieri?(S.streak||0)+1:1); S.last=g } } else { cur.ko++; if(!cur.retry){ (cur.retry=[]).push(i) } }
- save(); pushSoon(); head();
  app.querySelectorAll('.opt').forEach((b,k)=>{ if(k===q[2]) b.classList.add('ok'); if(k===j&&!ok) b.classList.add('ko'); b.onclick=null });
- const fb=document.getElementById('fb');
- if(!ok){
-  const due=plan(i,'no');
-  fb.innerHTML=`<div class="fb ko"><b>Sbagliata</b> — corretta: <b>${'ABCDE'[q[2]]})</b> ${esc(q[1][q[2]])}
-   <div class="small" style="margin-top:6px">La rivedi ${GIORNI(due-Date.now())}. Ripassa: ${esc(T[q[3]].k)}</div></div>
-   <div class="row"><button class="btn p" id="nb">Avanti</button></div>`;
-  document.getElementById('nb').onclick=()=>next();
-  setTimeout(()=>{ const nb=document.getElementById('nb'); if(nb) nb.focus() },10);
-  return;
- }
- // corretta: chiedo se la sapeva davvero (stile MosaLingua) e sposto la scadenza
- fb.innerHTML=`<div class="fb ok"><b>Giusta</b> — ${'ABCDE'[q[2]]}) ${esc(q[1][q[2]])}
-  <div class="small" style="margin-top:8px">La sapevi o l'hai sparata?</div>
-  <div class="row"><button class="btn" id="sparata">🤔 Sparata</button><button class="btn p" id="sapevo">✅ La sapevo</button></div>
-  <div class="small mut" id="plan"></div></div>`;
- const fin=(esito)=>{ if(!cur.graded){ cur.graded=true;
-   const due=plan(i,esito);
-   document.querySelectorAll('#sparata,#sapevo').forEach(b=>b.disabled=true);
-   document.getElementById('plan').textContent='La rivedi '+GIORNI(due-Date.now())+'.';
-   fb.insertAdjacentHTML('beforeend','<div class="row"><button class="btn p" id="nb">Avanti</button></div>');
-   document.getElementById('nb').onclick=()=>next();
- } };
- document.getElementById('sparata').onclick=()=>fin('sparata');
- document.getElementById('sapevo').onclick=()=>fin('sapevo');
+ mostraVoti(i,ok);
+}
+// flashcard: pensa alla risposta, girala e giudicati da sola
+function svela(){
+ if(cur.answered) return; cur.answered=true;
+ const i=cur.list[cur.i], q=DB.q[i];
+ document.getElementById('reveal').remove();
+ app.querySelectorAll('.opt').forEach((b,k)=>{ if(k===q[2]) b.classList.add('ok'); else b.classList.add('dim') });
+ cur.def='no';
+ document.getElementById('fb').innerHTML=bottoniVoto(i,[['no','❌','Non la sapevo'],...VOTI_OK.slice(1)]);
+ document.querySelectorAll('#fb .voto').forEach(b=>b.onclick=()=>vota(i,b.dataset.e));
 }
 
 function next(){
@@ -454,7 +504,7 @@ function examResult(){
  document.getElementById('clk')&&(app.innerHTML='');
  let ok=0; cur.list.forEach(i=>{ const q=DB.q[i], given=cur.ans[i];
    const st=S.stats[q[3]]=S.stats[q[3]]||{v:0,e:0}; st.v++;
-   if(given===q[2]){ ok++; S.box[i]=Math.min(6,(S.box[i]||0)+1); S.due[i]=Date.now()+IV[S.box[i]]*86400000 }
+   if(given===q[2]){ ok++; S.box[i]=Math.min(7,(S.box[i]||0)+1); S.due[i]=Date.now()+IV[S.box[i]]*86400000 }
    else { st.e++; S.box[i]=0; S.due[i]=Date.now(); if(given!==undefined) S.wrong[i]=(S.wrong[i]||0)+1 }
    S.seen[i]=1 });
  if(ok>=49 && S.last!==today()){ const ieri=new Date(Date.now()-86400000).toISOString().slice(0,10); S.streak=(S.last===ieri?(S.streak||0)+1:1); S.last=today() }
@@ -477,7 +527,7 @@ function stats(){
  const tot=DB.topics.map(t=>statTot(t.id)).reduce((a,b)=>({v:a.v+b.v,e:a.e+b.e}),{v:0,e:0});
  app.innerHTML=`<div class="kpi"><div><span class="big">${tot.v}</span><span class="small mut">risposte</span></div><div><span class="big">${tot.v?Math.round(100*(tot.v-tot.e)/tot.v):'–'}%</span><span class="small mut">giuste</span></div><div><span class="big">${S.streak||0}</span><span class="small mut">giorni di fila</span></div></div>
  <table><tr><th>Argomento</th><th>viste</th><th>errori</th><th>%</th></tr>${rows}</table>
- <p class="small mut">In ripasso: ${Object.keys(S.due).length} domande programmate. Regola: sbagliata = oggi; \"sparata\" = domani; \"la sapevo\" = 1, 2, 5, 10, 21, 45 giorni.</p>
+ <p class="small mut">In ripasso: ${Object.keys(S.due).length} domande programmate. Regola: non la sapevo / a caso = oggi e a fine sessione; con dubbio = max 5 giorni; la sapevo = sale di un livello (1, 2, 5, 10, 21, 45, 90 giorni); facilissima = sale di due.</p>
  <h2>Salvataggio e sincronizzazione</h2>
  <p class="small mut">I progressi restano su questo dispositivo. Per averli anche sull'altro (telefono o PC): crea un codice qui e incollalo sull'altro dispositivo con "Allinea". Il codice punta a un archivio pubblico: chi lo conosce può leggerlo, e se il servizio è giù puoi sempre passare il file.</p>
  <div class="qbox small">Codice: <b id="code">${S.code?esc(S.code):'— non ancora creato —'}</b> <button class="btn g" id="codecopy" style="padding:4px 8px">copia</button>
@@ -512,7 +562,8 @@ document.addEventListener('keydown',e=>{
  if(view!=='study'&&view!=='exam') return;
  const m={'1':0,'2':1,'3':2,'4':3,'5':4,a:0,b:1,c:2,d:3,e:4};
  const k=e.key.toLowerCase();
- if(cur&&cur.answered&&!cur.graded&&(k==='1'||k==='2')){ const g=document.getElementById(k==='1'?'sparata':'sapevo'); if(g){ g.click(); return } }
+ if(cur&&cur.answered&&!cur.graded){ const g=app.querySelector('.voto[data-k="'+k+'"]'); if(g){ g.click(); return } if(e.key==='Enter'){ chiudiVoto(); return } }
+ if(e.key===' '&&document.getElementById('reveal')){ e.preventDefault(); svela(); return }
  if(m[k]!==undefined){ const b=app.querySelectorAll('.opt')[m[k]]; b&&b.click() }
  if(e.key==='Enter'&&document.getElementById('nb')) document.getElementById('nb').click();
  if(e.key==='ArrowRight'&&document.getElementById('next')) document.getElementById('next').click();

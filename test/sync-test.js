@@ -27,8 +27,7 @@ async function answerN(p,n,right){ // risponde a n domande di "Allenati 25 a cas
     const j=await p.evaluate(()=>DB.q[cur.list[cur.i]][2]);
     const pick= right? j : (j+1)%(await p.$$eval('.opt',x=>x.length));
     await p.click(`.opt[data-j="${pick}"]`);
-    const s=await p.$('#sapevo'); if(s) await s.click();
-    await p.click('#nb');
+    await p.click(right? '.voto[data-e="sapevo"]' : '.voto[data-e="no"]');
   }
   await p.click('#stop'); await p.waitForTimeout(500); // summary() -> sync
 }
