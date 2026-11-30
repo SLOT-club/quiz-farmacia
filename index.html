@@ -137,6 +137,8 @@ tr:nth-child(even) td{background:#151514}
 .seg button{padding:6px 14px;border-radius:99px;border:1px solid var(--bd);background:transparent;color:var(--mut);font:inherit;font-size:13px;cursor:pointer}
 .seg button.on{background:var(--amber9);border-color:var(--amber9);color:#1a1405;font-weight:600}
 .mono{font-size:15px}
+.lvb{display:inline-flex;align-items:center;padding:5px 10px;border-radius:99px;border:1px solid var(--bd);background:var(--card2);color:var(--mut);font:inherit;font-size:12px;cursor:pointer}
+.lvb:hover{border-color:var(--sand8);color:var(--fg)}.lvb:disabled{opacity:.4;cursor:default}
 </style></head><body>
 <header><button class="btn g" id="back" style="display:none;padding:6px 10px">←</button><h1 id="title">Quiz Farmacia</h1><span class="pill" id="streak">0 🔥</span></header>
 <noscript><p style="padding:14px">Serve JavaScript attivo per usare i quiz.</p></noscript>
@@ -316,27 +318,29 @@ function home(){
  document.getElementById('goRev').onclick=()=>d? go('review') : go('study',{t:null,random:true});
  document.getElementById('goExam').onclick=()=>go('exam');
  document.getElementById('goNew').onclick=()=>go('study',{t:null,nuove:true});
- legaModo();
+ legaModo(); legaLivelli(null);
  document.getElementById('goStats').onclick=()=>go('stats');
 }
 
-function livelliHtml(){
- const c=[0,0,0,0,0]; for(let i=0;i<DB.q.length;i++) c[livello(i).k]++;
- const N=DB.q.length, col=['var(--sand6)','#e5484d','#ffc53d','#3e9b4f','#30a46c'];
+function livelliHtml(t){
+ const pool=t?BY[t]:DB.q.map((_,i)=>i), c=[0,0,0,0,0]; for(const i of pool) c[livello(i).k]++;
+ const N=pool.length, col=['var(--sand6)','#e5484d','#ffc53d','#3e9b4f','#30a46c'];
  return `<div class="lvbox"><div class="lvbar">${c.map((n,k)=>k?`<i style="width:${100*n/N}%;background:${col[k]}"></i>`:'').join('')}</div>
-  <div class="lvleg">${LIV.map((l,k)=>`<span><i style="background:${col[k]}"></i>${l.n} <b>${c[k]}</b></span>`).join('')}</div></div>`;
+  <div class="small mut" style="margin-top:10px">Scegli il livello da studiare:</div>
+  <div class="lvleg">${LIV.map((l,k)=>`<button class="lvb" data-lv="${k}" ${c[k]?'':'disabled'}><i style="background:${col[k]}"></i>${l.n} <b>${c[k]}</b></button>`).join('')}</div></div>`;
 }
 function modoHtml(){ return `<div class="seg"><span class="small mut">Modalità</span><button data-m="quiz" class="${S.mode!=='fc'?'on':''}">Quiz</button><button data-m="fc" class="${S.mode==='fc'?'on':''}">Flashcard</button></div>` }
+function legaLivelli(t){ app.querySelectorAll('.lvb').forEach(b=>b.onclick=()=>go('study',{t,lv:Number(b.dataset.lv)})) }
 function legaModo(){ app.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{ S.mode=b.dataset.m; save(); app.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b)) }) }
 function chapters(){
  const t=cur.t, T2=T[t];
  title.textContent=T2.ic+' '+T2.n;
- app.innerHTML=`${modoHtml()}<p class="small mut">Scegli un capitolo.</p>
+ app.innerHTML=`${livelliHtml(t)}${modoHtml()}<p class="small mut" style="margin-top:14px">Oppure scegli un capitolo.</p>
  <div class="row"><button class="btn p" id="all">▶ Tutto l'argomento (${BY[t].length})</button></div>
  ${T2.ch.map(c=>{ const fatti=BY[t].filter(i=>DB.q[i][5]===c.id&&S.seen[i]).length; const pc=Math.round(100*fatti/c.n);
    return `<button class="btn ch" data-c="${c.id}"><span>${esc(c.l)}<span class="bar" style="margin-top:6px"><i style="width:${pc}%"></i></span></span><span class="mut small">${c.n} ›</span></button>`}).join('')}
  <p class="small mut" style="margin-top:12px">Da leggere: ${esc(T2.k)}</p>`;
- legaModo();
+ legaModo(); legaLivelli(t);
  document.getElementById('all').onclick=()=>go('study',{t});
  app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>go('study',{t,c:b.dataset.c}));
 }
@@ -352,9 +356,9 @@ function pick(t,random,c){
 }
 
 function study(){
- const t=cur.t, c=cur.c; const list= cur.nuove? DB.q.map((_,i)=>i).filter(i=>!S.seen[i]).sort(()=>Math.random()-.5).slice(0,15) : pick(t,cur.random,c);
+ const t=cur.t, c=cur.c; const list= cur.lv!==undefined? (t?BY[t]:DB.q.map((_,i)=>i)).filter(i=>livello(i).k===cur.lv).sort((a,b)=>cur.lv? (S.due[a]-S.due[b]) : Math.random()-.5).slice(0,25) : cur.nuove? DB.q.map((_,i)=>i).filter(i=>!S.seen[i]).sort(()=>Math.random()-.5).slice(0,15) : pick(t,cur.random,c);
  const lbl = c ? (T[t].ch.find(x=>x.id===c)||{}).l : null;
- title.textContent = t? T[t].ic+' '+(lbl||T[t].n) : cur.nuove? '✨ Nuove domande' : '🎲 Misto';
+ title.textContent = cur.lv!==undefined? (t?T[t].ic+' ':'')+'Livello: '+LIV[cur.lv].n : t? T[t].ic+' '+(lbl||T[t].n) : cur.nuove? '✨ Nuove domande' : '🎲 Misto';
  cur.list=list; cur.i=0; cur.ok=0; cur.ko=0; cur.live=true;
  if(!list.length){ app.innerHTML='<p>Nessuna domanda.</p>'; return }
  window.scrollTo(0,0);
