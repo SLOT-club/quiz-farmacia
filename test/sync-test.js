@@ -1,6 +1,6 @@
 // Test sincronizzazione con un finto extendsclass (nessuna richiesta reale)
 const {chromium}=require('playwright');
-const URL=''file://'+require('path').resolve(__dirname,'../index.html')';
+const URL='file://'+require('path').resolve(__dirname,'../index.html');
 const store={addeaae:'{"box":{},"due":{},"seen":{},"wrong":{},"stats":{},"streak":0,"last":"","who":"Laura Russo","code":"ex:addeaae","intro":"2026-11-30"}'};
 let failGet=false, puts=0, gets=0;
 const ok=(c,m)=>console.log((c?'PASS ':'FAIL ')+m);
