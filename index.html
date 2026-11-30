@@ -130,51 +130,114 @@ const K='fp:v1';
 // ponytail: su WebView/file:// localStorage a volte lancia SecurityError -> accesso protetto
 const LS={get(){try{return localStorage.getItem(K)}catch(e){return null}},set(v){try{localStorage.setItem(K,v)}catch(e){}}};
 function leggi(){ try{ return JSON.parse(LS.get()||'null') }catch(e){ return null } }
-let S = leggi() || {box:{},due:{},seen:{},wrong:{},stats:{},streak:0,last:'',who:'Laura Russo',code:'ex:addeaae'};
+const DAY=86400000, IV=[0,1,2,5,10,21,45];   // giorni per casella 0..6: sbagliata=0 (oggi), poi 1,2,5,10,21,45
+const vuoto=()=>({box:{},due:{},seen:{},wrong:{},stats:{},odev:{},streak:0,last:''});
+let S = leggi() || Object.assign(vuoto(),{who:'Laura Russo',code:'ex:addeaae'});
 if(S.code && !S.code.includes(':')) S.code='';
 if(!S.code) S.code='ex:addeaae';
-let pusher=null; const pushSoon=()=>{ clearTimeout(pusher); pusher=setTimeout(push, 1500) };
-S.stats=S.stats||{}; S.wrong=S.wrong||{};
+for(const k of ['box','due','seen','wrong','stats','odev']) S[k]=S[k]||{};
+// v2: ogni dispositivo ha un id e i suoi contatori; "gen" sale a ogni "Azzera tutto"
+if(!S.id) S.id=Math.random().toString(36).slice(2,8);
+S.gen=S.gen||0; S.v=2;
 const save=()=>LS.set(JSON.stringify(S));
+save();
 const BLOB='https://jsonblob.com/api/jsonBlob/';
 const EX='https://extendsclass.com/api/json-storage/bin/';
 // Provider provati in ordine (EX regge Origin null, gli altri due come riserva). Codice = "ex:id" | "jb:id" | "kv:uuid"
 function ubic(prov,id){ return prov==='jb' ? BLOB+id : prov==='kv' ? 'https://kvdb.io/'+id+'/state' : EX+id }
 const senzaCoda=t=>{ const i=t.search(/<!doctype/i); return i>0? t.slice(0,i) : t };
-let synced=false;  // ponytail: mai uno stato vuoto sopra uno buono
-async function push(){
- if(!synced && !Object.keys(S.stats).length && !Object.keys(S.box).length) return;
- try{
-  if(!S.code){
-   try{ const r=await fetch(EX,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(S)});
-        const m=(await r.text()).match(/"id"\s*:\s*"([^"]+)"/); if(m){ S.code='ex:'+m[1]; save() } }catch(e){}
-   if(!S.code){ try{ const r=await fetch(BLOB,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(S)});
-        const loc=r.headers.get('Location'); if(r.ok&&loc){ S.code='jb:'+loc.split('/').pop(); save() } }catch(e){} }
-   if(!S.code){ try{ const r=await fetch('https://kvdb.io/',{method:'POST',body:new URLSearchParams({email:'laura.quiz@gmail.com'})});
-        const b=(await r.text()).trim(); if(r.ok&&b.length>8&&!b.includes(' ')){ S.code='kv:'+b; save() } }catch(e){} }
-  }
-  if(!S.code) return false;
-  const [p,id]=S.code.split(':');
-  const r=await fetch(ubic(p,id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(S)});
-  return r.ok;
- }catch(e){ return false }
+function rete(url,opt){ const c=new AbortController(); const tm=setTimeout(()=>c.abort(),15000);
+ return fetch(url,Object.assign({cache:'no-store',signal:c.signal},opt||{})).finally(()=>clearTimeout(tm)) }
+
+// --- formato online compatto (l'archivio extendsclass accetta max 100 KB) ---
+// per ogni domanda: "." se mai vista, altrimenti casella(1) + errori(1, base36) + secondo dell'ultima risposta(6, base36)
+// la scadenza non serve salvarla: è sempre ultima risposta + IV[casella] giorni
+const T0=Date.UTC(2025,0,1);
+const quando=i=>S.due[i]-IV[S.box[i]||0]*DAY;           // momento dell'ultima risposta
+function codifica(){
+ let q=''; for(let i=0;i<DB.q.length;i++){ const b=S.box[i];
+   if(b===undefined){ q+='.'; continue }
+   const m=Math.max(0,Math.floor((quando(i)-T0)/1000));
+   q+=b+Math.min(S.wrong[i]||0,35).toString(36)+m.toString(36).padStart(6,'0').slice(-6) }
+ const dev={}; for(const [k,v] of Object.entries(Object.assign({},S.odev,{[S.id]:S.stats}))) if(Object.keys(v).length) dev[k]=v;   // solo dispositivi con dati
+ return {v:2,gen:S.gen,q:q.replace(/\.+$/,''),dev,streak:S.streak||0,last:S.last||''};
 }
-async function pull(code){
- const c=code||S.code; if(!c) return false;
- const [p,id]=c.split(':'); if(!id) return false;
- try{ const r=await fetch(ubic(p,id)); if(!r.ok) return false;
-      const d=JSON.parse(senzaCoda(await r.text())); mergeState(d); save(); return true }catch(e){ return false } finally{ synced=true }
+// trasforma qualsiasi fonte (online v2, online vecchio formato, file di backup) in un formato unico
+function leggiFonte(d){
+ const F={gen:d.gen||0,Q:{},dev:{},legacy:null,streak:d.streak||0,last:d.last||''};
+ if(d.v===2 && typeof d.q==='string'){
+   for(let p=0,i=0;p<d.q.length;i++){ if(d.q[p]==='.'){ p++; continue }
+     F.Q[i]={b:+d.q[p], w:parseInt(d.q[p+1],36), t:T0+parseInt(d.q.slice(p+2,p+8),36)*1000}; p+=8 }
+   F.dev=d.dev||{};
+ } else {
+   const box=d.box||{}, due=d.due||{}, wr=d.wrong||{};
+   for(const i in box) if(due[i]!==undefined) F.Q[i]={b:box[i], w:wr[i]||0, t:due[i]-IV[box[i]]*DAY};
+   if(d.v===2 && d.id){ F.dev=Object.assign({},d.odev||{},{[d.id]:d.stats||{}}) } else F.legacy=d.stats||{};
+ }
+ return F;
 }
-// ponytail: merge "vince il più avanti", niente CRDT: basta a un utente solo con 2 dispositivi
+const maxSt=(dst,src)=>{ for(const t in src){ const a=dst[t]||{v:0,e:0}, b=src[t]||{}; dst[t]={v:Math.max(a.v,b.v||0),e:Math.max(a.e,b.e||0)} } };
+// unione: per ogni domanda vince la risposta più recente; i contatori sono per dispositivo, quindi si sommano senza perdere nulla
 function mergeState(d){
- if(!d||!d.stats) return;
- for(const k of ['box','due','seen','wrong']) { d[k]=d[k]||{}; for(const i in d[k]){ const cur=S[k][i];
-   if(cur===undefined) S[k][i]=d[k][i];
-   else if(k==='box') S[k][i]=Math.max(cur,d[k][i]);
-   else if(k==='due') S[k][i]=Math.min(cur,d[k][i]);
-   else S[k][i]=Math.max(cur,d[k][i]) } }
- for(const t in d.stats){ const a=S.stats[t]||{v:0,e:0}, b=d.stats[t]; S.stats[t]={v:Math.max(a.v,b.v||0),e:Math.max(a.e,b.e||0)} }
- S.streak=Math.max(S.streak||0,d.streak||0);
+ if(!d) return; const F=leggiFonte(d);
+ if(F.gen<S.gen) return;                                   // dati di prima di un "Azzera tutto": ignorati
+ if(F.gen>S.gen){ Object.assign(S,vuoto(),{gen:F.gen}) }    // l'altro dispositivo ha azzerato: si riparte da lì
+ for(const i in F.Q){ const f=F.Q[i]; if(!DB.q[i]||!(f.b>=0&&f.b<=6)||isNaN(f.t)) continue;
+   if(S.box[i]===undefined || f.t>quando(i)){ S.box[i]=f.b; S.due[i]=f.t+IV[f.b]*DAY }
+   S.seen[i]=1; if((f.w||0)>(S.wrong[i]||0)) S.wrong[i]=f.w }
+ for(const id in F.dev){ if(!F.dev[id]||!Object.keys(F.dev[id]).length) continue; if(id===S.id) maxSt(S.stats,F.dev[id]); else { S.odev[id]=S.odev[id]||{}; maxSt(S.odev[id],F.dev[id]) } }
+ if(F.legacy) maxSt(S.stats,F.legacy);
+ if(F.last>(S.last||'')){ S.last=F.last; S.streak=F.streak } else if(F.last===S.last) S.streak=Math.max(S.streak||0,F.streak);
+}
+// statistiche mostrate = questo dispositivo + gli altri
+function statTot(t){ const r={v:0,e:0}; for(const s of [S.stats,...Object.values(S.odev)]){ const x=s[t]; if(x){ r.v+=x.v||0; r.e+=x.e||0 } } return r }
+
+// --- sincronizzazione: prima legge l'online e unisce, poi scrive. Se la lettura fallisce NON scrive (mai sopra dati buoni) ---
+let syncing=false, ancora=false, sporco=true, timerSync=null;
+let syncInfo={ok:null,msg:'Sincronizzazione in corso…',at:S.syncAt||0};
+function mostraSync(){ const el=document.getElementById('syncinfo'); if(el) el.innerHTML=testoSync() }
+function testoSync(){
+ const ora=t=>new Date(t).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ if(syncInfo.ok===false) return '⚠️ <b>Salvataggio online non riuscito</b> ('+esc(syncInfo.msg)+'). I progressi restano su questo dispositivo; riprovo da solo.'+(syncInfo.at?' Ultimo salvataggio online: '+ora(syncInfo.at)+'.':'');
+ if(syncInfo.ok===true) return '☁️ Progressi salvati online · '+ora(syncInfo.at);
+ return '☁️ '+esc(syncInfo.msg);
+}
+const pushSoon=()=>{ sporco=true; if(!timerSync) timerSync=setTimeout(()=>{ timerSync=null; sync() },60000) };   // max 1 giro al minuto (limite 10000 richieste/mese)
+async function sync(){
+ if(syncing){ ancora=true; return syncInfo.ok }
+ syncing=true; clearTimeout(timerSync); timerSync=null;
+ try{
+  const [p,id]=(S.code||'').split(':'); if(!id) throw new Error('nessun codice');
+  const r=await rete(ubic(p,id));
+  let remoto=null, testo='';
+  if(r.ok){ testo=senzaCoda(await r.text()).trim(); if(testo) remoto=JSON.parse(testo) }
+  else if(r.status!==404) throw new Error(r.status===429?'limite mensile di richieste superato':'servizio non raggiungibile, errore '+r.status);
+  if(remoto) mergeState(remoto);
+  save();
+  const corpo=JSON.stringify(codifica());
+  if(corpo.length>100000) throw new Error('dati troppo grandi per l\'archivio online: usa "Salva copia su file"');
+  if(!remoto || JSON.stringify(remoto)!==corpo){
+    const w=await rete(ubic(p,id),{method:'PUT',headers:{'Content-Type':'application/json'},body:corpo});
+    if(!w.ok) throw new Error(w.status===429?'limite mensile di richieste superato':'scrittura rifiutata, errore '+w.status);
+  }
+  sporco=false; S.syncAt=Date.now(); save(); syncInfo={ok:true,msg:'',at:S.syncAt};
+ }catch(e){
+  syncInfo={ok:false,msg:e.name==='AbortError'?'rete lenta o assente':(e instanceof SyntaxError?'risposta non valida dal servizio':(e.message||'rete assente')),at:S.syncAt||0};
+  if(!timerSync) timerSync=setTimeout(()=>{ timerSync=null; sync() },120000);
+ }finally{
+  syncing=false; mostraSync();
+  if(ancora){ ancora=false; setTimeout(sync,1000) }
+ }
+ return syncInfo.ok;
+}
+// creazione di un nuovo archivio (oggi i servizi gratuiti spesso la rifiutano: in quel caso si tiene il codice di prima)
+async function nuovoCodice(){
+ const corpo=JSON.stringify(codifica());
+ try{ const r=await rete(EX,{method:'POST',headers:{'Content-Type':'application/json'},body:corpo});
+      const m=(await r.text()).match(/"id"\s*:\s*"([^"]+)"/); if(r.ok&&m) return 'ex:'+m[1] }catch(e){}
+ try{ const r=await rete(BLOB,{method:'POST',headers:{'Content-Type':'application/json'},body:corpo});
+      const loc=r.headers.get('Location'); if(r.ok&&loc) return 'jb:'+loc.split('/').pop() }catch(e){}
+ return null;
 }
 const today=()=>new Date().toISOString().slice(0,10);
 // ponytail: Leitner a 6 caselle, intervalli in giorni; il tetto è che non c'è un vero algoritmo SM-2
@@ -192,7 +255,7 @@ function go(v,arg){ view=v; cur=arg; head(); window.scrollTo(0,0); ({home:home,c
 
 const col=(id)=>'c'+(id.length%4);
 const sigla=(n)=>n.replace(/[^A-Za-zÀ-ù ]/g,'').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-function pct(t){ const st=S.stats[t]||{v:0,e:0}; return st.v? Math.round(100*(st.v-st.e)/st.v) : null }
+function pct(t){ const st=statTot(t); return st.v? Math.round(100*(st.v-st.e)/st.v) : null }
 
 
 function introScreen(){
@@ -217,6 +280,7 @@ function home(){
    <button class="btn p wide" id="goRev">${d? 'Inizia il ripasso':'Allenati 25 a caso'}</button>
    <button class="btn ghost" id="goExam">Simulazione d'esame · 70 domande · 60 min</button>
  </div>
+ <p class="small mut" id="syncinfo" style="margin:12px 0 0">${testoSync()}</p>
  <p class="small mut" style="margin:14px 0 0;opacity:.85">Sbagliata: torna subito. Giusta: dimmi se la sapevi e la riprogrammo.</p>
  <div class="sep"></div>
  <h2>Argomenti</h2>
@@ -280,7 +344,6 @@ function card(){
  document.getElementById('stop').onclick=()=>{ cur.live=false; summary() };
 }
 
-const IV=[0,1,2,5,10,21,45];   // giorni per casella 0..6: sbagliata=0 (oggi), poi 1,2,5,10,21,45
 const GIORNI=(ms)=>{ const d=Math.round(ms/86400000); return d<=0?'oggi':d===1?'domani':'fra '+d+' giorni' };
 function plan(i,esito){          // esito: 'no' | 'sparata' | 'sapevo'
  const b=S.box[i]||0;
@@ -295,7 +358,7 @@ function answer(j){
  const i=cur.list[cur.i], q=DB.q[i], ok=j===q[2];
  const st=S.stats[q[3]]=S.stats[q[3]]||{v:0,e:0}; st.v++; if(!ok) st.e++;
  if(ok){ cur.ok++; const g=today(); if(S.last!==g){ const ieri=new Date(Date.now()-86400000).toISOString().slice(0,10); S.streak=(S.last===ieri?(S.streak||0)+1:1); S.last=g } } else { cur.ko++; if(!cur.retry){ (cur.retry=[]).push(i) } }
- head();
+ save(); pushSoon(); head();
  app.querySelectorAll('.opt').forEach((b,k)=>{ if(k===q[2]) b.classList.add('ok'); if(k===j&&!ok) b.classList.add('ko'); b.onclick=null });
  const fb=document.getElementById('fb');
  if(!ok){
@@ -331,6 +394,7 @@ function next(){
 }
 
 function summary(){
+ sync();
  const tot=cur.ok+cur.ko, p= tot? Math.round(100*cur.ok/tot):0;
  app.innerHTML=`<div class="center qbox"><div class="big">${cur.ok}/${tot}</div><p>${p}% di risposte giuste</p>
  <p class="small mut">${p>=80?'Ottimo, argomento solido.':p>=60?'Va bene, ma ripassa gli errori.':'Torna su questo argomento: gli errori sono già in ripasso.'}</p></div>
@@ -394,7 +458,7 @@ function examResult(){
    else { st.e++; S.box[i]=0; S.due[i]=Date.now(); if(given!==undefined) S.wrong[i]=(S.wrong[i]||0)+1 }
    S.seen[i]=1 });
  if(ok>=49 && S.last!==today()){ const ieri=new Date(Date.now()-86400000).toISOString().slice(0,10); S.streak=(S.last===ieri?(S.streak||0)+1:1); S.last=today() }
- save();
+ save(); sync();
  const punteggio=(ok*1).toFixed(2), max=70, esito= ok>=49?'PASSABILE (soglia 70%)':ok>=42?'LIMITE':'INSUFFICIENTE';
  app.innerHTML=`<div class="center qbox"><div class="big">${ok}/70</div><p>${esito}</p><p class="small mut">Soglia di superamento tipica in preselezione: 70%. Le domande sbagliate e quelle lasciate in bianco sono finite nel ripasso.</p></div>
  <h2>Correzione</h2>
@@ -408,9 +472,9 @@ function examResult(){
 
 function stats(){
  title.textContent='Statistiche';
- const rows=DB.topics.map(t=>{ const st=S.stats[t.id]||{v:0,e:0}; const p=st.v?Math.round(100*(st.v-st.e)/st.v):null;
+ const rows=DB.topics.map(t=>{ const st=statTot(t.id); const p=st.v?Math.round(100*(st.v-st.e)/st.v):null;
    return `<tr><td>${t.ic} ${esc(t.n)}</td><td>${st.v}</td><td>${st.e}</td><td>${p===null?'<span class="mut">mai</span>':p+'%'}</td></tr>`}).join('');
- const tot=Object.values(S.stats).reduce((a,b)=>({v:a.v+b.v,e:a.e+b.e}),{v:0,e:0});
+ const tot=DB.topics.map(t=>statTot(t.id)).reduce((a,b)=>({v:a.v+b.v,e:a.e+b.e}),{v:0,e:0});
  app.innerHTML=`<div class="kpi"><div><span class="big">${tot.v}</span><span class="small mut">risposte</span></div><div><span class="big">${tot.v?Math.round(100*(tot.v-tot.e)/tot.v):'–'}%</span><span class="small mut">giuste</span></div><div><span class="big">${S.streak||0}</span><span class="small mut">giorni di fila</span></div></div>
  <table><tr><th>Argomento</th><th>viste</th><th>errori</th><th>%</th></tr>${rows}</table>
  <p class="small mut">In ripasso: ${Object.keys(S.due).length} domande programmate. Regola: sbagliata = oggi; \"sparata\" = domani; \"la sapevo\" = 1, 2, 5, 10, 21, 45 giorni.</p>
@@ -419,27 +483,30 @@ function stats(){
  <div class="qbox small">Codice: <b id="code">${S.code?esc(S.code):'— non ancora creato —'}</b> <button class="btn g" id="codecopy" style="padding:4px 8px">copia</button>
  <div class="row"><button class="btn" id="mkcode">Crea codice di sincronizzazione</button></div>
  <div class="row"><input class="opt" id="codein" placeholder="incolla qui il codice dell'altro dispositivo" style="margin:8px 0"><button class="btn p" id="codeok" style="flex:0 0 90px">Allinea</button></div>
- <div id="syncst" class="small mut"></div></div>
+ <div id="syncst" class="small mut"></div><div id="syncinfo" class="small mut" style="margin-top:6px">${testoSync()}</div>
+ <div class="row"><button class="btn" id="syncnow">Sincronizza adesso</button></div></div>
  <div class="row"><button class="btn g" id="exp">Salva copia su file</button><button class="btn g" id="imp">Carica copia da file</button></div>
  <input type="file" id="file" accept=".json" style="display:none">
  <div class="row"><button class="btn g" id="rst">Azzera tutto</button></div>`;
  document.getElementById('codecopy').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(S.code)};
  document.getElementById('mkcode').onclick=async()=>{ const st=document.getElementById('syncst'); st.textContent='Creo…';
-   S.code=''; const ok=await push(); st.textContent = ok? 'Creato: '+S.code+' — usa questo codice sull\'altro dispositivo.' : 'Non riesco ora (rete o servizio giù): usa il file.';
+   const nc=await nuovoCodice(); if(nc){ S.code=nc; save(); await sync() }
+   st.textContent = nc? 'Creato: '+S.code+' — usa questo codice sull\'altro dispositivo.' : 'Il servizio non permette di creare nuovi codici in questo momento: resta valido il codice di prima ('+S.code+').';
    document.getElementById('code').textContent=S.code||'— non ancora creato —' };
  document.getElementById('codeok').onclick=async()=>{
    const v=document.getElementById('codein').value.trim(); const st=document.getElementById('syncst');
    if(!v||!v.includes(':')){ st.textContent='Codice non valido.'; return }
-   S.code=v; save(); st.textContent='Allineo…';
-   const ok=await pull(v); st.textContent= ok? 'Dati uniti a quelli dell\'altro dispositivo.' : 'Codice non trovato o rete assente.';
-   await push(); if(ok) setTimeout(()=>go('stats'),400);
+   const prima=S.code; S.code=v; st.textContent='Allineo…';
+   const ok=await sync(); if(!ok){ S.code=prima; save(); st.textContent='Codice non trovato o rete assente: tengo il codice di prima.'; return }
+   st.textContent='Dati uniti a quelli dell\'altro dispositivo.'; setTimeout(()=>go('stats'),400);
  };
+ document.getElementById('syncnow').onclick=()=>{ syncInfo={ok:null,msg:'Sincronizzazione in corso…',at:S.syncAt||0}; mostraSync(); sync() };
  document.getElementById('exp').onclick=()=>{ const b=new Blob([JSON.stringify(S)],{type:'application/json'}); const a=document.createElement('a');
    a.href=URL.createObjectURL(b); a.download='progressi-laura.json'; a.click() };
  document.getElementById('imp').onclick=()=>document.getElementById('file').click();
  document.getElementById('file').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader();
-   r.onload=()=>{ try{ mergeState(JSON.parse(r.result)); save(); alert('Copia caricata.'); go('stats') }catch(_){ alert('File non valido.') } }; r.readAsText(f) };
- document.getElementById('rst').onclick=()=>{ if(confirm('Azzero statistiche e ripassi?')){ S={box:{},due:{},seen:{},wrong:{},stats:{},streak:0,last:'',who:'Laura Russo',code:S.code}; save(); go('home') } };
+   r.onload=()=>{ try{ mergeState(JSON.parse(r.result)); save(); sync(); alert('Copia caricata.'); go('stats') }catch(_){ alert('File non valido.') } }; r.readAsText(f) };
+ document.getElementById('rst').onclick=()=>{ if(confirm('Azzero statistiche e ripassi?')){ Object.assign(S,vuoto(),{gen:(S.gen||0)+1}); save(); sync(); go('home') } };
 }
 document.addEventListener('keydown',e=>{
  if(view!=='study'&&view!=='exam') return;
@@ -452,8 +519,8 @@ document.addEventListener('keydown',e=>{
 });
 try{
  introScreen();  // sempre all'apertura
- if(!Object.keys(S.stats).length && !Object.keys(S.box).length) pull().then(ok=>{ if(ok){ save(); if(view!=='intro') home() } });
- document.addEventListener('visibilitychange',()=>{ if(document.hidden) push() });
- setTimeout(()=>pull().then(ok=>{ if(ok&&view==='home') home() }),600);
+ const dopo=()=>{ if(view==='home') home() };
+ document.addEventListener('visibilitychange',()=>{ if(document.hidden){ if(sporco) sync() } else sync().then(dopo) });
+ setTimeout(()=>sync().then(dopo),600);
 }catch(e){ app.innerHTML='<div class="qbox">Problema all\'avvio su questo browser: '+esc(e.message||'')+'</div>' }
 </script></body></html>
