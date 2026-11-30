@@ -61,7 +61,7 @@ const remote=()=>JSON.parse(store.addeaae);
   const qi=await A.p.evaluate(()=>{ const i=Object.keys(S.box).map(Number)[0]; plan(i,'no'); return i });
   await A.p.evaluate(()=>sync()); await A.p.waitForTimeout(300);
   await B.p.evaluate(()=>sync()); await B.p.waitForTimeout(300);
-  await B.p.evaluate(i=>{ plan(i,'sapevo') },qi); await B.p.evaluate(()=>sync()); await B.p.waitForTimeout(300);
+  await B.p.waitForTimeout(1100); await B.p.evaluate(i=>{ plan(i,'sapevo') },qi); await B.p.evaluate(()=>sync()); await B.p.waitForTimeout(300);
   await A.p.evaluate(()=>sync()); await A.p.waitForTimeout(300);
   ok(await A.p.evaluate(i=>S.box[i]===1&&S.due[i]>Date.now()+DAY*0.9,qi),'A: la risposta più recente (di B) vince, niente ripasso oggi');
   // 6. Azzera su A -> anche B si azzera e non rimette i vecchi dati
